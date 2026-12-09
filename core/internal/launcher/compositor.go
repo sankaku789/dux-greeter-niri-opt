@@ -114,7 +114,7 @@ func buildNiriPlan(configPath, qsCmd string) (launchPlan, error) {
 		}
 		fmt.Fprintf(&builder, "\ninclude %q\n", overrideFile)
 	}
-	fmt.Fprintf(&builder, "\nspawn-at-startup \"sh\" \"-c\" \"%s; niri msg action quit --skip-confirmation\"\n", qsCmd)
+	fmt.Fprintf(&builder, "\nspawn-at-startup \"sh\" \"-c\" \"sh -c 'DMS_GREETER_QS_PID=$$ exec \\\"$@\\\"' _ %s; niri msg action quit --skip-confirmation\"\n", qsCmd)
 
 	tempConfig, err := writeTempConfig(builder.String(), "")
 	if err != nil {

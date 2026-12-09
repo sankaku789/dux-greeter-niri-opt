@@ -4,12 +4,10 @@
 package launcher
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/duxlabs-dev/dux-go/qtbase"
 )
@@ -174,11 +172,6 @@ func exportRememberFlag(value, rememberVar, saveVar string) error {
 func uiCommand(opts Options) (string, error) {
 	if _, err := qtbase.Locate(opts.QtBase); err != nil {
 		return "", err
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if output, err := qtbase.Command(ctx, "--version").CombinedOutput(); err != nil {
-		return "", fmt.Errorf("runtime unavailable: %w: %s", err, strings.TrimSpace(string(output)))
 	}
 	exe, err := os.Executable()
 	if err != nil {

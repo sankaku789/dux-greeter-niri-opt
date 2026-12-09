@@ -692,6 +692,12 @@ Item {
         id: greeterAutoLoginPendingProcess
         command: ["sh", "-c", "mkdir -p $(dirname " + JSON.stringify((Quickshell.env("DMS_GREET_CFG_DIR") || "/var/cache/dms-greeter") + "/.local/state/auto-login-sync-pending") + ") && touch " + JSON.stringify((Quickshell.env("DMS_GREET_CFG_DIR") || "/var/cache/dms-greeter") + "/.local/state/auto-login-sync-pending")]
         running: false
+        onExited: {
+            if (root.pendingLaunchCommand) {
+                memoryFlushTimer.stop();
+                root.launchPendingSession();
+            }
+        }
     }
 
     Process {
@@ -1163,24 +1169,33 @@ Item {
 
             GreeterState.unlocking = true;
             launchTimeout.restart();
-            if (GreetdSettings.rememberLastSession) {
-                GreetdMemory.setLastSession(sessionPath, sessionDesktopId, GreeterState.username);
-            } else if (GreetdMemory.lastSessionId || GreetdMemory.lastSessionDesktopId) {
-                GreetdMemory.setLastSession("", "");
-            }
-            if (GreetdSettings.rememberLastUser) {
-                GreetdMemory.setLastSuccessfulUser(GreeterState.username);
-            } else if (GreetdMemory.lastSuccessfulUser) {
-                GreetdMemory.setLastSuccessfulUser("");
-            }
-            if (root.autoLoginOnSuccess)
-                greeterAutoLoginPendingProcess.running = true;
+            GreetdMemory.commitLoginState(
+                GreetdSettings.rememberLastSession,
+                sessionPath,
+                sessionDesktopId,
+                GreetdSettings.rememberLastUser,
+                GreeterState.username
+            );
             pendingLaunchCommand = sessionCmd;
             pendingLaunchSessionId = sessionDesktopId;
             pendingLaunchEnv = sessionLaunchEnv(sessionDesktopId, sessionDesktopNames).concat(["DMS_GREETER_AUTH_TIME=" + Math.floor(Date.now() / 1000)]);
             if (Quickshell.env("DMS_VOID") === "1")
                 pendingLaunchEnv.push("LIBSEAT_BACKEND=logind");
-            memoryFlushTimer.restart();
+            if (root.autoLoginOnSuccess) {
+                greeterAutoLoginPendingProcess.running = true;
+                memoryFlushTimer.restart();
+            } else {
+                launchPendingSession();
+            }
+        }
+
+        function onLaunched() {
+            if (!CompositorService.isNiri)
+                return;
+            const qsPid = Quickshell.env("DMS_GREETER_QS_PID");
+            if (!qsPid)
+                return;
+            Quickshell.execDetached(["sh", "-c", "niri msg action quit --skip-confirmation >/dev/null 2>&1 & kill -9 "$1" 2>/dev/null; wait", "_", qsPid]);
         }
 
         function onAuthFailure(message) {
@@ -1221,23 +1236,27 @@ Item {
         }
     }
 
+    function launchPendingSession() {
+        if (!pendingLaunchCommand)
+            return;
+        const sessionCommand = pendingLaunchCommand;
+        const sessionId = pendingLaunchSessionId;
+        const launchEnv = pendingLaunchEnv;
+        pendingLaunchCommand = "";
+        pendingLaunchSessionId = "";
+        pendingLaunchEnv = [];
+        const sessionArgs = sessionCommand.trim().split(/\s+/);
+        const launchArgs = sessionId ? [Quickshell.env("DMS_GREETER_BIN") || "dms-greeter", "launch-session", "--session-id", sessionId] : sessionArgs;
+        const needsVoidDbusSession = Quickshell.env("DMS_VOID") === "1" && !Quickshell.env("DBUS_SESSION_BUS_ADDRESS") && sessionArgs[0] !== "dbus-run-session";
+        const cmd = needsVoidDbusSession ? ["dbus-run-session"].concat(launchArgs) : launchArgs;
+        const fastNiriExit = CompositorService.isNiri && !!Quickshell.env("DMS_GREETER_QS_PID");
+        Greetd.launch(cmd, launchEnv, !fastNiriExit);
+    }
+
     Timer {
         id: memoryFlushTimer
         interval: memoryFlushDelayMs
-        onTriggered: {
-            if (!pendingLaunchCommand)
-                return;
-            const sessionCommand = pendingLaunchCommand;
-            const sessionId = pendingLaunchSessionId;
-            const launchEnv = pendingLaunchEnv;
-            pendingLaunchCommand = "";
-            pendingLaunchSessionId = "";
-            pendingLaunchEnv = [];
-            const sessionArgs = sessionCommand.trim().split(/\s+/);
-            const launchArgs = sessionId ? [Quickshell.env("DMS_GREETER_BIN") || "dms-greeter", "launch-session", "--session-id", sessionId] : sessionArgs;
-            const needsVoidDbusSession = Quickshell.env("DMS_VOID") === "1" && !Quickshell.env("DBUS_SESSION_BUS_ADDRESS") && sessionArgs[0] !== "dbus-run-session";
-            Greetd.launch(needsVoidDbusSession ? ["dbus-run-session"].concat(launchArgs) : launchArgs, launchEnv);
-        }
+        onTriggered: root.launchPendingSession()
     }
 
     Timer {

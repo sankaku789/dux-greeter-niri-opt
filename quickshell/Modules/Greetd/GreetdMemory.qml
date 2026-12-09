@@ -78,48 +78,71 @@ Singleton {
         memoryFileView.setText(JSON.stringify(memory, null, 2));
     }
 
-    function setLastSession(id, desktopId, username) {
+    function _applyLastSession(id, desktopId, username) {
         if (!rememberLastSession) {
             if (lastSessionId !== "" || lastSessionDesktopId !== "" || Object.keys(userSessions).length > 0) {
                 lastSessionId = "";
                 lastSessionDesktopId = "";
                 userSessions = {};
-                saveMemory();
+                return true;
             }
-            return;
+            return false;
         }
-        lastSessionId = id || "";
-        lastSessionDesktopId = desktopId || "";
-        if (!lastSessionId)
-            lastSessionDesktopId = "";
-        if (username && lastSessionId) {
-            const sessions = Object.assign({}, userSessions);
-            sessions[username] = {
-                sessionId: lastSessionId,
-                desktopId: lastSessionDesktopId
-            };
-            userSessions = sessions;
+        const nextId = id || "";
+        const nextDesktopId = nextId ? (desktopId || "") : "";
+        let dirty = lastSessionId !== nextId || lastSessionDesktopId !== nextDesktopId;
+        lastSessionId = nextId;
+        lastSessionDesktopId = nextDesktopId;
+        if (username && nextId) {
+            const prev = userSessions[username];
+            if (!prev || prev.sessionId !== nextId || prev.desktopId !== nextDesktopId) {
+                const sessions = Object.assign({}, userSessions);
+                sessions[username] = {
+                    sessionId: nextId,
+                    desktopId: nextDesktopId
+                };
+                userSessions = sessions;
+                dirty = true;
+            }
         }
-        saveMemory();
+        return dirty;
+    }
+
+    function _applyLastSuccessfulUser(username) {
+        const nextUser = rememberLastUser ? (username || "") : "";
+        if (lastSuccessfulUser === nextUser)
+            return false;
+        lastSuccessfulUser = nextUser;
+        return true;
+    }
+
+    function setLastSession(id, desktopId, username) {
+        if (_applyLastSession(id, desktopId, username))
+            saveMemory();
     }
 
     function setLastSuccessfulUser(username) {
-        if (!rememberLastUser) {
-            if (lastSuccessfulUser !== "") {
-                lastSuccessfulUser = "";
-                saveMemory();
-            }
-            return;
-        }
-        lastSuccessfulUser = username || "";
-        saveMemory();
+        if (_applyLastSuccessfulUser(username))
+            saveMemory();
+    }
+
+    // Applies both session and user updates and performs at most one synchronous write if anything changed.
+    function commitLoginState(saveSession, sessionId, desktopId, saveUser, username) {
+        const sessionDirty = saveSession
+            ? _applyLastSession(sessionId, desktopId, username)
+            : (lastSessionId !== "" || lastSessionDesktopId !== "" ? _applyLastSession("", "", "") : false);
+        const userDirty = saveUser
+            ? _applyLastSuccessfulUser(username)
+            : (lastSuccessfulUser !== "" ? _applyLastSuccessfulUser("") : false);
+        if (sessionDirty || userDirty)
+            saveMemory();
     }
 
     FileView {
         id: memoryFileView
         path: root.memoryFile
         blockLoading: false
-        blockWrites: false
+        blockWrites: true
         atomicWrites: true
         watchChanges: false
         printErrors: false

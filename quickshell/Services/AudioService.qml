@@ -24,12 +24,11 @@ Singleton {
         return audio.volume * 100 < 33 ? "volume_down" : "volume_up";
     }
 
-    Loader {
+    LazyLoader {
         active: root.audioEnabled
-        sourceComponent: Component {
-            PwObjectTracker {
-                objects: root.sink ? [root.sink] : []
-            }
+
+        PwObjectTracker {
+            objects: root.sink ? [root.sink] : []
         }
     }
 }

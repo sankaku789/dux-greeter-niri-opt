@@ -1195,7 +1195,7 @@ Item {
             const qsPid = Quickshell.env("DMS_GREETER_QS_PID");
             if (!qsPid)
                 return;
-            Quickshell.execDetached(["sh", "-c", "niri msg action quit --skip-confirmation >/dev/null 2>&1 & kill -9 "$1" 2>/dev/null; wait", "_", qsPid]);
+            Quickshell.execDetached(["sh", "-c", 'niri msg action quit --skip-confirmation >/dev/null 2>&1 & kill -9 "$1" 2>/dev/null; wait', "_", qsPid]);
         }
 
         function onAuthFailure(message) {

@@ -834,7 +834,7 @@ Item {
         screenName: root.screen?.name ?? ""
         blur: Theme.lockScreenBlur
         blurMax: Theme.lockScreenBlurMax
-        visible: root.wallpaperSource === "" || wallpaperBackground.status === Image.Error
+        visible: root.wallpaperSource === "" || wallpaperBackground.status !== Image.Ready
     }
 
     Image {
@@ -845,7 +845,7 @@ Item {
         sourceSize: Qt.size(root.textureWidth, root.textureHeight)
         fillMode: Theme.getFillMode(root.wallpaperFillModeName)
         smooth: true
-        asynchronous: false
+        asynchronous: true
         cache: true
         visible: source !== ""
         layer.enabled: true

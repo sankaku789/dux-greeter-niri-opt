@@ -15,6 +15,12 @@ import qs.Services
 ShellRoot {
     id: root
 
+    Binding {
+        target: Quickshell
+        property: "watchFiles"
+        value: Quickshell.env("DMS_GREETER_WATCH_FILES") === "1"
+    }
+
     Component.onCompleted: {
         DC.Style.theme = Theme;
         DC.Style.settings = SettingsData;
